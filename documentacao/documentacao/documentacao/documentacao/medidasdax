@@ -1,0 +1,594 @@
+# Medidas DAX e Indicadores Analíticos
+
+## 1. Visão geral
+
+A linguagem DAX é utilizada no BI de Gestão da Qualidade Industrial para desenvolvimento de indicadores, avaliação dos resultados de monitoramento e análise das ocorrências de não conformidade.
+
+As medidas são desenvolvidas considerando os relacionamentos do modelo dimensional, as especificações dos produtos, os contextos de filtragem e as regras de negócio aplicáveis.
+
+Com a incorporação dos registros de R.A.s, o modelo passou a disponibilizar uma estrutura complementar para desenvolvimento de indicadores relacionados às ocorrências formalizadas e aos respectivos motivos.
+
+## 2. Objetivos
+
+- Monitorar os resultados dos controles de qualidade.
+- Identificar resultados acima dos limites de especificação.
+- Avaliar o atendimento aos parâmetros estabelecidos.
+- Contextualizar os indicadores por produto e período.
+- Possibilitar análises comparativas.
+- Identificar possíveis padrões de não conformidade.
+- Integrar diferentes processos de acompanhamento da qualidade.
+- Apoiar a identificação de oportunidades de melhoria.
+- Disponibilizar informações para tomada de decisão.
+
+## 3. Organização das medidas
+
+A organização das medidas considera as diferentes finalidades analíticas do projeto.
+
+| Grupo analítico | Finalidade |
+|---|---|
+| Monitoramento da qualidade | Avaliação dos resultados registrados. |
+| Especificações | Comparação entre resultados e limites estabelecidos. |
+| Conformidade | Acompanhamento do atendimento aos critérios de qualidade. |
+| Não conformidade | Identificação dos desvios registrados. |
+| Análise temporal | Contextualização dos indicadores por período. |
+| R.A.s | Análise das ocorrências formalizadas. |
+| Motivos | Análise das características das não conformidades. |
+
+Os grupos representam a organização conceitual dos indicadores e não necessariamente os nomes físicos das tabelas de medidas existentes no modelo.
+
+## 4. Indicadores de monitoramento da qualidade
+
+Os indicadores relacionados aos registros do SISAP utilizam as informações provenientes da tabela de monitoramento e dos cadastros complementares.
+
+Entre os principais campos utilizados na estrutura analítica estão:
+
+- Qualidade Lançada.
+- Limite Especificação.
+- Hora Realizada.
+- Código do produto.
+- Parâmetro avaliado.
+- Informações temporais.
+- Identificadores utilizados nos relacionamentos.
+
+A utilização dessas informações permite contextualizar os resultados conforme as especificações aplicáveis.
+
+## 5. Medida Acima do Limite
+
+A medida destinada à identificação dos resultados acima do limite possui como finalidade avaliar os registros de monitoramento que ultrapassam as especificações estabelecidas.
+
+Sua lógica considera a comparação entre:
+
+- Resultado registrado no monitoramento.
+- Limite de especificação correspondente.
+- Contexto de filtragem aplicado.
+- Associação entre o produto e o parâmetro avaliado.
+
+A comparação deve respeitar a especificação aplicável a cada registro.
+
+### 5.1. Representação conceitual
+
+```text
+Resultado registrado
+        │
+        ▼
+Identificação do parâmetro
+        │
+        ▼
+Limite de especificação aplicável
+        │
+        ▼
+Comparação dos valores
+        │
+        ├── Resultado acima do limite
+        │
+        └── Resultado não superior ao limite
+```
+
+A identificação de um resultado não superior ao limite não representa necessariamente conformidade integral, pois outros critérios de avaliação podem ser aplicáveis.
+
+### 5.2. Pontos de atenção
+
+- Resultados sem especificação correspondente.
+- Valores nulos.
+- Incompatibilidade entre unidades de medida.
+- Associação incorreta dos parâmetros.
+- Resultados armazenados em formatos incompatíveis.
+- Existência de critérios adicionais de conformidade.
+- Alterações nas especificações dos produtos.
+
+A expressão DAX original deverá ser incorporada à documentação após conferência no modelo semântico.
+
+## 6. Indicadores de conformidade
+
+Os indicadores de conformidade possuem como finalidade avaliar o atendimento aos critérios de qualidade estabelecidos.
+
+Sua interpretação deve considerar os resultados válidos e os critérios aplicáveis ao monitoramento.
+
+Entre as possibilidades analíticas estão:
+
+- Quantidade de registros conformes.
+- Quantidade de registros não conformes.
+- Percentual de atendimento às especificações.
+- Percentual de resultados fora das especificações.
+- Distribuição dos desvios por produto.
+- Distribuição dos desvios por parâmetro.
+- Comparação entre períodos.
+
+A classificação dos resultados deve respeitar as regras de negócio utilizadas no processo de monitoramento.
+
+## 7. Indicadores proporcionais
+
+A utilização de indicadores proporcionais permite contextualizar a quantidade de ocorrências em relação ao volume de registros avaliados.
+
+As expressões apresentadas nesta seção são referências demonstrativas de implementação, condicionadas à existência e à validação das medidas utilizadas como base.
+
+### 7.1. Índice de eficiência
+
+Indicador destinado à representação da proporção de registros conformes em relação ao total de registros classificados.
+
+```dax
+Índice de Eficiência =
+DIVIDE(
+    [Total Conforme],
+    [Total Conforme] + [Total NC]
+)
+```
+
+A medida deve ser formatada como percentual.
+
+### 7.2. Índice de desvio
+
+Indicador destinado à representação da proporção de registros não conformes em relação ao total de registros classificados.
+
+```dax
+Índice de Desvio =
+DIVIDE(
+    [Total NC],
+    [Total Conforme] + [Total NC]
+)
+```
+
+A medida deve ser formatada como percentual.
+
+### 7.3. Interpretação
+
+Os indicadores são complementares quando todos os registros considerados pertencem exclusivamente às classificações conforme e não conforme.
+
+Exemplo demonstrativo:
+
+| Indicador | Resultado |
+|---|---:|
+| Registros conformes | 950 |
+| Registros não conformes | 50 |
+| Total de registros classificados | 1.000 |
+| Índice de eficiência | 95% |
+| Índice de desvio | 5% |
+
+Registros sem classificação válida não devem ser automaticamente considerados conformes.
+
+A utilização de `DIVIDE()` permite tratar situações em que o denominador é igual a zero, retornando um valor em branco quando não existe resultado alternativo configurado.
+
+## 8. Integração dos registros de R.A.s
+
+A incorporação das tabelas `fatoRA` e `RA Motivos` ampliou as possibilidades de desenvolvimento de indicadores relacionados às não conformidades formalizadas.
+
+As tabelas utilizam dimensões compartilhadas de produtos e calendário.
+
+Essa estrutura permite desenvolver medidas específicas para os registros de R.A.s sem estabelecer relacionamentos diretos desnecessários entre as tabelas fato.
+
+## 9. Indicadores de R.A.s
+
+As expressões apresentadas a seguir constituem propostas demonstrativas para utilização da nova estrutura analítica.
+
+### 9.1. Total de registros de R.A.s
+
+Indicador destinado à contabilização das linhas existentes na tabela `fatoRA`.
+
+```dax
+Total Registros RA =
+COUNTROWS('fatoRA')
+```
+
+Essa medida representa a quantidade de linhas no contexto de filtragem aplicado.
+
+Não deve ser interpretada automaticamente como quantidade de R.A.s distintas.
+
+### 9.2. Total de R.A.s distintas
+
+Indicador destinado à contabilização das ocorrências distintas, utilizando uma chave de identificação.
+
+```dax
+Total RA =
+DISTINCTCOUNTNOBLANK('fatoRA'[ChaveRA])
+```
+
+A utilização da coluna `ChaveRA` depende da validação de sua composição e unicidade como identificador de uma R.A.
+
+Essa abordagem permite diferenciar a quantidade de ocorrências da quantidade de registros associados a elas.
+
+### 9.3. Total de produtos associados às R.A.s
+
+Indicador destinado à identificação da quantidade de produtos distintos associados aos registros.
+
+```dax
+Produtos com RA =
+DISTINCTCOUNTNOBLANK(
+    'fatoRA'[CÓDIGO DO PRODUTO]
+)
+```
+
+A medida considera os códigos não vazios existentes no contexto de filtragem.
+
+O indicador não representa necessariamente a quantidade de produtos com não conformidades validadas, caso existam inconsistências cadastrais.
+
+## 10. Indicadores de motivos das não conformidades
+
+A tabela `RA Motivos` permite realizar análises específicas relacionadas às características das ocorrências.
+
+A preparação da classificação é realizada na camada de transformação dos dados.
+
+A estrutura contempla campos destinados à identificação e categorização dos motivos, incluindo:
+
+- ID_MOTIVO.
+- CATEGORIA.
+- MOTIVO.
+- ChaveRA.
+- Data da R.A.
+- Código do produto.
+
+As medidas DAX utilizam a estrutura resultante para desenvolvimento dos indicadores analíticos.
+
+### 10.1. Total de registros de motivos
+
+```dax
+Total Registros Motivos =
+COUNTROWS('RA Motivos')
+```
+
+A medida representa o volume de linhas existentes na tabela de motivos.
+
+Sua interpretação depende da granularidade estabelecida durante a transformação dos dados.
+
+### 10.2. Total de R.A.s por motivo
+
+```dax
+Total RA por Motivo =
+DISTINCTCOUNTNOBLANK(
+    'RA Motivos'[ChaveRA]
+)
+```
+
+Quando utilizada em uma visualização segmentada por motivo, a medida permite contabilizar as R.A.s distintas associadas à respectiva classificação.
+
+Uma mesma R.A. pode contribuir para diferentes categorias.
+
+Por esse motivo, a soma dos resultados individuais por motivo pode ser superior ao total geral de R.A.s distintas.
+
+### 10.3. Quantidade de motivos classificados
+
+```dax
+Registros Motivos Classificados =
+CALCULATE(
+    [Total Registros Motivos],
+    KEEPFILTERS(
+        'RA Motivos'[ID_MOTIVO] > 0
+    )
+)
+```
+
+A expressão considera a utilização de identificadores positivos para motivos classificados.
+
+Esse critério deve ser validado conforme a estrutura de classificação existente.
+
+### 10.4. Quantidade de registros não classificados
+
+```dax
+Registros Não Classificados =
+CALCULATE(
+    [Total Registros Motivos],
+    KEEPFILTERS(
+        'RA Motivos'[ID_MOTIVO] == 0
+    )
+)
+```
+
+O indicador permite identificar os registros associados ao identificador reservado para motivos não classificados.
+
+Sua utilização pode apoiar a revisão das regras de classificação desenvolvidas no Power Query.
+
+### 10.5. Percentual de classificação
+
+```dax
+% Motivos Classificados =
+DIVIDE(
+    [Registros Motivos Classificados],
+    [Total Registros Motivos]
+)
+```
+
+A medida permite acompanhar a proporção de registros classificados em relação ao volume total de registros da tabela de motivos.
+
+Esse indicador possui finalidade de acompanhamento da qualidade da classificação dos dados.
+
+Não representa um percentual de conformidade dos produtos.
+
+## 11. Participação dos motivos
+
+A análise da participação relativa dos motivos permite identificar as classificações mais representativas dentro do contexto selecionado.
+
+Exemplo demonstrativo:
+
+```dax
+% Participação do Motivo =
+DIVIDE(
+    [Total Registros Motivos],
+    CALCULATE(
+        [Total Registros Motivos],
+        ALLSELECTED('RA Motivos'[MOTIVO])
+    )
+)
+```
+
+A medida permite calcular a participação de cada motivo em relação ao conjunto de motivos selecionados.
+
+Os filtros de produto, período e demais dimensões continuam contextualizando a análise.
+
+O comportamento do denominador deve ser validado conforme os campos utilizados na visualização, especialmente quando existe segmentação simultânea por categoria e motivo.
+
+## 12. Indicadores temporais
+
+A utilização da dimensão `Calendário` permite desenvolver análises comparativas entre períodos.
+
+Entre as possibilidades estão:
+
+- Quantidade de R.A.s por mês.
+- Comparação com o mês anterior.
+- Variação absoluta.
+- Variação percentual.
+- Evolução anual.
+- Identificação de possíveis recorrências.
+
+### 12.1. Total de R.A.s no mês anterior
+
+```dax
+RA Mês Anterior =
+CALCULATE(
+    [Total RA],
+    DATEADD(
+        'Calendário'[Date],
+        -1,
+        MONTH
+    )
+)
+```
+
+A medida utiliza a dimensão temporal para deslocar o contexto de análise em um mês.
+
+Sua utilização depende da existência de uma dimensão Calendário contínua e corretamente relacionada.
+
+### 12.2. Variação absoluta
+
+```dax
+Variação RA =
+[Total RA] - [RA Mês Anterior]
+```
+
+A medida representa a diferença entre o período selecionado e o período anterior.
+
+### 12.3. Variação percentual
+
+```dax
+% Variação RA =
+DIVIDE(
+    [Total RA] - [RA Mês Anterior],
+    [RA Mês Anterior]
+)
+```
+
+A medida permite contextualizar proporcionalmente a alteração na quantidade de ocorrências.
+
+Comparações entre meses completos e meses ainda em andamento devem ser interpretadas com cautela.
+
+## 13. Contexto de filtragem
+
+As medidas DAX são avaliadas dinamicamente conforme os filtros aplicados no relatório.
+
+A modelagem utiliza dimensões compartilhadas para contextualização das informações.
+
+Entre os contextos relevantes estão:
+
+- Produto.
+- Data.
+- Mês.
+- Ano.
+- Parâmetro.
+- Motivo.
+- Categoria.
+- Setor.
+- Turno.
+- Linha de produção.
+
+A disponibilidade e a propagação de cada filtro dependem dos relacionamentos existentes e dos campos utilizados na visualização.
+
+Filtros provenientes de uma tabela fato não são automaticamente propagados para outra tabela fato quando os relacionamentos possuem direção unidirecional das dimensões para os fatos.
+
+## 14. Granularidade e interpretação dos indicadores
+
+A definição das medidas deve considerar a granularidade das tabelas utilizadas.
+
+| Indicador | Unidade de análise |
+|---|---|
+| Total de monitoramentos | Registros de monitoramento. |
+| Resultados acima do limite | Registros que atendem ao critério de comparação. |
+| Total de registros de R.A.s | Linhas da tabela fatoRA. |
+| Total de R.A.s | Identificadores distintos de ocorrências. |
+| Total de registros de motivos | Linhas da tabela RA Motivos. |
+| R.A.s por motivo | Ocorrências distintas associadas à classificação. |
+| Produtos com R.A.s | Códigos de produtos distintos. |
+
+A escolha entre `COUNTROWS()`, `COUNT()` e `DISTINCTCOUNTNOBLANK()` deve considerar a finalidade do indicador.
+
+A utilização inadequada dessas funções pode resultar em superestimação ou subestimação das ocorrências.
+
+## 15. Tratamento de valores em branco
+
+A existência de valores em branco deve ser considerada durante o desenvolvimento das medidas.
+
+Entre as situações relevantes estão:
+
+- Ausência de registros no período selecionado.
+- Ausência de resultados válidos.
+- Ausência de especificações.
+- Ausência de identificação do produto.
+- Ausência de classificação.
+- Denominadores iguais a zero.
+
+A substituição automática de valores em branco por zero pode alterar a interpretação dos indicadores.
+
+Sempre que possível, deve ser preservada a distinção entre:
+
+- Ausência de informações.
+- Ausência de ocorrências.
+- Resultado efetivamente igual a zero.
+
+## 16. Funções DAX aplicáveis
+
+| Função | Aplicação |
+|---|---|
+| COUNTROWS | Contagem de linhas de uma tabela. |
+| COUNT | Contagem de valores não vazios compatíveis. |
+| DISTINCTCOUNT | Contagem de valores distintos, incluindo o valor em branco. |
+| DISTINCTCOUNTNOBLANK | Contagem de valores distintos, excluindo valores em branco. |
+| CALCULATE | Modificação do contexto de filtragem. |
+| FILTER | Aplicação de condições sobre tabelas. |
+| DIVIDE | Divisão com tratamento de denominadores iguais a zero. |
+| KEEPFILTERS | Preservação e interseção dos filtros existentes. |
+| ALLSELECTED | Cálculo de totais considerando seleções externas. |
+| REMOVEFILTERS | Remoção de filtros específicos. |
+| DATEADD | Deslocamento do contexto temporal. |
+| IF | Avaliação de condições lógicas. |
+| SWITCH | Avaliação de múltiplas condições. |
+| COALESCE | Tratamento de expressões com valores em branco. |
+| VAR | Armazenamento de expressões intermediárias. |
+| RETURN | Retorno do resultado de uma expressão com variáveis. |
+
+A relação apresenta funções aplicáveis ao desenvolvimento e à evolução dos indicadores, não constituindo um inventário das funções efetivamente utilizadas no código original.
+
+## 17. Aplicação das medidas nas visualizações
+
+As medidas podem ser utilizadas em diferentes recursos analíticos do Power BI.
+
+| Visualização | Aplicação analítica |
+|---|---|
+| Cartões | Apresentação de indicadores consolidados. |
+| Tabelas | Detalhamento dos registros e resultados. |
+| Matrizes | Comparação entre diferentes dimensões. |
+| Gráficos de barras | Distribuição das ocorrências por categoria. |
+| Gráficos de linhas | Acompanhamento da evolução temporal. |
+| Gráficos de colunas | Comparação entre períodos ou produtos. |
+| Segmentações | Contextualização dos indicadores. |
+| Formatação condicional | Destaque de resultados conforme critérios estabelecidos. |
+| Tooltips | Apresentação de informações complementares. |
+
+A seleção das visualizações deve considerar a finalidade da medida e a granularidade dos dados.
+
+## 18. Monitoramento da automação
+
+O monitoramento da atualização dos registros de R.A.s é realizado por meio da estrutura `LOG_ATUALIZACAO`, desenvolvida em Google Apps Script.
+
+A estrutura registra informações relacionadas ao status, período processado, volume importado e duração das execuções.
+
+O monitoramento atualmente documentado ocorre na camada de automação.
+
+Caso o log seja integrado futuramente ao modelo semântico, poderão ser desenvolvidos indicadores DAX específicos, como:
+
+- Total de execuções.
+- Total de execuções bem-sucedidas.
+- Total de falhas.
+- Taxa de sucesso.
+- Tempo médio de processamento.
+- Última atualização bem-sucedida.
+- Volume de linhas processadas.
+- Quantidade de períodos com falhas.
+- Tempo decorrido desde a última atualização.
+
+Esses indicadores possuem finalidade operacional e devem permanecer conceitualmente separados dos indicadores de qualidade industrial.
+
+## 19. Validação das medidas
+
+O desenvolvimento e a manutenção das medidas devem considerar procedimentos de conferência dos resultados.
+
+Entre os principais critérios estão:
+
+- Comparação com os registros de origem.
+- Validação dos totais apresentados.
+- Conferência da propagação dos filtros.
+- Validação das chaves de relacionamento.
+- Verificação de valores em branco.
+- Conferência da granularidade das tabelas.
+- Validação das especificações utilizadas.
+- Comparação dos resultados entre diferentes períodos.
+- Verificação de possíveis duplicidades.
+- Conferência das classificações dos motivos.
+- Validação dos denominadores utilizados nos indicadores proporcionais.
+
+A validação deve considerar tanto o comportamento individual das medidas quanto sua utilização nas diferentes visualizações.
+
+## 20. Boas práticas de desenvolvimento
+
+- Utilização de nomes descritivos para as medidas.
+- Organização dos indicadores conforme sua finalidade.
+- Reutilização de medidas intermediárias.
+- Utilização de variáveis quando aplicável.
+- Tratamento adequado de divisões por zero.
+- Preservação do contexto de filtragem.
+- Diferenciação entre registros e ocorrências distintas.
+- Validação das regras de negócio antes da implementação.
+- Utilização das dimensões compartilhadas nas segmentações.
+- Separação entre transformação dos dados e cálculo analítico.
+- Documentação das dependências entre medidas.
+- Conferência dos resultados apresentados no relatório.
+
+## 21. Possíveis melhorias futuras
+
+- Desenvolvimento de indicadores de recorrência das não conformidades.
+- Análise de Pareto dos motivos.
+- Desenvolvimento de rankings dinâmicos.
+- Comparação entre períodos equivalentes.
+- Monitoramento da cobertura de classificação dos motivos.
+- Identificação de parâmetros com maior frequência de desvios.
+- Desenvolvimento de indicadores proporcionais por produto.
+- Análise integrada entre resultados de monitoramento e registros de R.A.s.
+- Desenvolvimento de indicadores de integridade referencial.
+- Monitoramento de registros incompletos.
+- Desenvolvimento de indicadores de tendência.
+- Integração dos logs de atualização ao modelo analítico.
+- Desenvolvimento de um dicionário de medidas DAX.
+- Documentação das expressões originais e suas dependências.
+
+## 22. Competências técnicas
+
+- Desenvolvimento de indicadores analíticos.
+- Linguagem DAX.
+- Modelagem dimensional.
+- Contexto de filtragem.
+- Agregação de dados.
+- Análise de conformidade.
+- Análise de não conformidades.
+- Indicadores proporcionais.
+- Inteligência temporal.
+- Tratamento de diferentes granularidades.
+- Integração de múltiplas tabelas fato.
+- Qualidade de dados.
+- Desenvolvimento de indicadores de desempenho.
+- Documentação técnica.
+
+## 23. Confidencialidade e escopo das expressões
+
+As expressões demonstrativas apresentadas nesta documentação possuem finalidade técnica e educacional.
+
+Os exemplos representam possibilidades de implementação utilizando a arquitetura do modelo e não constituem uma reprodução integral das medidas existentes no ambiente de produção.
+
+Os limites reais de especificação, códigos de produtos, resultados operacionais, registros de R.A.s e informações corporativas restritas não serão disponibilizados publicamente sem autorização.
+
+A documentação busca demonstrar os conceitos analíticos aplicáveis ao projeto, preservando a confidencialidade das informações industriais.
