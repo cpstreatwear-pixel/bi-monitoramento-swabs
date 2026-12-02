@@ -1,0 +1,623 @@
+# Automação e Monitoramento de Dados
+
+## 1. Visão geral
+
+Foi desenvolvida uma solução de automação utilizando Google Apps Script e JavaScript para consolidação, atualização e monitoramento dos registros de R.A.s utilizados no BI de Gestão da Qualidade Industrial.
+
+A necessidade de desenvolvimento surgiu em decorrência da organização dos registros operacionais em diferentes planilhas mensais, originalmente estruturadas para preenchimento e consulta manual.
+
+A solução permite centralizar as informações em uma base consolidada, preservar os registros históricos, atualizar períodos específicos e monitorar as execuções da automação.
+
+O processo foi integrado à arquitetura de Business Intelligence, estabelecendo uma camada de processamento anterior às transformações realizadas pelo Power Query.
+
+## 2. Problema identificado
+
+A estrutura original de armazenamento dos registros apresentava desafios relacionados à integração automatizada dos dados.
+
+Entre eles:
+
+- Distribuição dos registros em diferentes arquivos mensais.
+- Necessidade de consolidação das informações históricas.
+- Existência de atalhos para arquivos no Google Drive.
+- Cabeçalhos posicionados fora da primeira linha.
+- Existência de linhas auxiliares e registros parcialmente preenchidos.
+- Possibilidade de alterações após o encerramento do mês.
+- Necessidade de preservar os registros históricos.
+- Risco de processamento duplicado dos arquivos.
+- Possibilidade de alterações estruturais nas planilhas.
+- Necessidade de acompanhar possíveis falhas de atualização.
+- Dependência de atividades manuais para integração dos registros ao BI.
+
+A automação foi desenvolvida para reduzir essas dependências e estabelecer um fluxo centralizado de disponibilização dos dados.
+
+## 3. Objetivos da automação
+
+- Automatizar a extração dos registros de R.A.s.
+- Consolidar os arquivos históricos.
+- Centralizar os registros em uma única base.
+- Automatizar a atualização dos períodos vigentes.
+- Preservar os registros dos demais meses.
+- Permitir a atualização manual de períodos específicos.
+- Validar a estrutura dos arquivos.
+- Reduzir o risco de processamento duplicado.
+- Controlar execuções simultâneas.
+- Registrar sucessos e falhas de processamento.
+- Monitorar o volume de registros importados.
+- Monitorar o tempo de execução.
+- Garantir a rastreabilidade dos arquivos de origem.
+- Disponibilizar os dados para integração com o Power BI.
+
+## 4. Tecnologias utilizadas
+
+| Tecnologia | Aplicação |
+|---|---|
+| Google Apps Script | Ambiente de desenvolvimento e execução da automação. |
+| JavaScript | Desenvolvimento das funções, validações e regras de processamento. |
+| Google Drive | Armazenamento e localização dos arquivos mensais. |
+| Google Planilhas | Armazenamento da base consolidada e dos logs. |
+| DriveApp | Localização e identificação dos arquivos. |
+| SpreadsheetApp | Leitura, manipulação e escrita dos dados. |
+| Utilities | Tratamento de informações temporais. |
+| LockService | Controle de concorrência das execuções. |
+| Logger e Console | Registro de informações durante o processamento. |
+| Power Query | Tratamento complementar e transformação dos dados. |
+| Power BI | Modelagem dimensional e análise das informações. |
+
+## 5. Arquitetura da solução
+
+A automação foi estruturada em etapas de extração, validação, consolidação, atualização e monitoramento.
+
+```text
+GOOGLE DRIVE
+│
+├── Janeiro Qualidade
+├── Fevereiro Qualidade
+├── Março Qualidade
+├── ...
+└── Dezembro Qualidade
+         │
+         ▼
+GOOGLE APPS SCRIPT
+         │
+         ├── Localização dos arquivos
+         ├── Validação estrutural
+         ├── Extração dos registros
+         ├── Consolidação histórica
+         ├── Atualização por período
+         ├── Controle de concorrência
+         └── Tratamento de exceções
+                    │
+          ┌─────────┴──────────┐
+          ▼                    ▼
+       DADOS_RA         LOG_ATUALIZACAO
+          │                    │
+          ▼                    ▼
+     Power Query         Monitoramento
+          │               operacional
+          ▼
+     Modelo dimensional
+          │
+          ├── fatoRA
+          └── RA Motivos
+                    │
+                    ▼
+                 Power BI
+```
+
+A arquitetura permite separar o processamento dos arquivos operacionais das transformações necessárias ao modelo analítico.
+
+## 6. Estrutura das bases de dados
+
+### 6.1. Arquivos de origem
+
+Os registros são armazenados em planilhas mensais organizadas no Google Drive.
+
+A rotina de atualização utiliza uma nomenclatura padronizada para identificação dos arquivos:
+
+```text
+MES QUALIDADE ANO
+```
+
+O mecanismo também considera a existência de prefixos numéricos nos nomes dos arquivos.
+
+Exemplos ilustrativos:
+
+```text
+01. JANEIRO QUALIDADE 2026
+02. FEVEREIRO QUALIDADE 2026
+03. MARÇO QUALIDADE 2026
+```
+
+A identificação dos arquivos é realizada automaticamente conforme o mês e o ano processados.
+
+### 6.2. Estrutura da planilha de origem
+
+| Configuração | Valor |
+|---|---|
+| Aba de origem | QUALIDADE |
+| Linha do cabeçalho | 5 |
+| Coluna inicial | B |
+| Coluna utilizada como referência de data | C |
+| Primeira linha de registros | 6 |
+| Intervalo da atualização mensal | B:T |
+
+A configuração considera a estrutura operacional das planilhas existentes, sem exigir a alteração do layout utilizado pelos responsáveis pelo preenchimento.
+
+### 6.3. Base consolidada
+
+Os registros extraídos são armazenados na aba:
+
+```text
+DADOS_RA
+```
+
+A base centraliza as informações provenientes dos diferentes arquivos mensais.
+
+Durante o processamento, é acrescentada a coluna:
+
+```text
+ARQUIVO_ORIGEM
+```
+
+Essa coluna permite identificar a planilha da qual cada registro foi extraído.
+
+### 6.4. Base de monitoramento
+
+As informações relacionadas às execuções da rotina de atualização são armazenadas separadamente na aba:
+
+```text
+LOG_ATUALIZACAO
+```
+
+Essa estrutura permite acompanhar o funcionamento da automação sem interferir nos registros operacionais consolidados.
+
+## 7. Estrutura do código
+
+O código foi organizado em funções com responsabilidades específicas.
+
+| Função | Responsabilidade |
+|---|---|
+| consolidarRAs() | Realizar a consolidação inicial dos arquivos históricos. |
+| atualizarMesAtual() | Identificar e atualizar automaticamente os períodos vigentes. |
+| atualizarMesEspecifico() | Permitir a atualização manual de um período determinado. |
+| executarAtualizacaoRA() | Controlar a execução, concorrência e tratamento de exceções. |
+| normalizarTextoRA() | Padronizar textos utilizados na identificação dos arquivos. |
+| localizarArquivoRA() | Localizar e validar o arquivo mensal correspondente. |
+| atualizarPeriodoRA() | Extrair e substituir os registros do período processado. |
+| registrarLogRA() | Registrar o resultado das atualizações. |
+
+A divisão em funções permite organizar a lógica de processamento, facilitar a manutenção do código e reduzir a repetição de instruções.
+
+## 8. Configuração centralizada
+
+Foi desenvolvida uma estrutura de configuração denominada `CONFIG_RA`.
+
+Essa estrutura centraliza os principais parâmetros utilizados pelas funções de atualização.
+
+| Parâmetro | Finalidade |
+|---|---|
+| PASTA | Identificação da pasta de origem no Google Drive. |
+| DESTINO | Identificação da aba consolidada. |
+| ORIGEM | Identificação da aba utilizada nos arquivos mensais. |
+| LOG | Identificação da aba de monitoramento. |
+| FUSO | Definição do fuso horário utilizado no processamento. |
+| DIAS_TRANSICAO | Definição do período de atualização complementar do mês anterior. |
+
+O fuso horário configurado é `America/Sao_Paulo`.
+
+O período de transição mensal foi definido em cinco dias.
+
+Também foi desenvolvida uma estrutura contendo os nomes dos doze meses do ano, denominada `MESES_RA`.
+
+A centralização dos parâmetros facilita a manutenção da rotina sem exigir alterações em todas as funções.
+
+## 9. Consolidação histórica
+
+### 9.1. Função consolidarRAs()
+
+A função `consolidarRAs()` é responsável pela consolidação inicial dos registros históricos.
+
+Sua execução contempla:
+
+1. Acesso à pasta de origem no Google Drive.
+2. Identificação dos arquivos disponíveis.
+3. Reconhecimento de atalhos.
+4. Verificação dos tipos de arquivos.
+5. Controle dos arquivos já processados.
+6. Exclusão da própria planilha de destino do processamento.
+7. Identificação da aba de origem.
+8. Identificação da última linha válida.
+9. Extração dos registros.
+10. Padronização dos cabeçalhos.
+11. Validação da compatibilidade estrutural.
+12. Inclusão da identificação do arquivo de origem.
+13. Consolidação dos registros.
+14. Adequação da capacidade da aba de destino.
+15. Escrita da base consolidada.
+
+### 9.2. Controle de arquivos processados
+
+Foi utilizada a estrutura `Set` do JavaScript para armazenar os identificadores dos arquivos processados.
+
+Essa implementação permite evitar que um mesmo arquivo seja consolidado mais de uma vez durante a execução, inclusive quando existem atalhos direcionados ao mesmo documento.
+
+O controle é realizado pelo identificador do arquivo, não exclusivamente pelo seu nome.
+
+### 9.3. Identificação da última linha válida
+
+A rotina utiliza a coluna de data como referência para identificar o limite dos registros disponíveis.
+
+O processo percorre os valores da coluna de referência em ordem inversa até localizar uma data válida.
+
+Essa estratégia permite desconsiderar linhas excedentes existentes após o último registro identificado.
+
+A validação estabelece o limite da extração, mas não significa que todas as linhas anteriores possuam datas válidas ou preenchimento completo.
+
+O tratamento complementar dessas situações é realizado no Power Query.
+
+### 9.4. Padronização dos cabeçalhos
+
+Durante a consolidação, os cabeçalhos são submetidos a tratamentos de:
+
+- Conversão para texto.
+- Remoção de espaços excedentes.
+- Padronização de espaços internos.
+- Atribuição de nomes auxiliares às colunas sem identificação.
+
+Os cabeçalhos dos arquivos subsequentes são comparados com a estrutura inicialmente identificada.
+
+Caso seja encontrada incompatibilidade estrutural, a rotina interrompe o processamento e apresenta uma mensagem de erro.
+
+### 9.5. Consolidação dos registros
+
+Os registros são organizados em uma estrutura de dados em memória antes da escrita na planilha consolidada.
+
+A escrita é realizada utilizando `setValues()`, permitindo inserir o conjunto de informações em uma única operação de escrita.
+
+A aba de destino é expandida quando necessário para comportar a quantidade de linhas e colunas processadas.
+
+A consolidação histórica substitui o conteúdo existente da base consolidada.
+
+Por esse motivo, sua utilização deve ser diferenciada das rotinas de atualização seletiva.
+
+## 10. Atualização automatizada por período
+
+### 10.1. Função atualizarMesAtual()
+
+A função `atualizarMesAtual()` é responsável pela identificação automática do mês e do ano vigentes.
+
+A rotina utiliza as informações temporais do momento da execução para determinar os períodos que deverão ser processados.
+
+Em condições normais, somente o mês vigente é selecionado para atualização.
+
+Essa estratégia reduz a necessidade de realizar uma nova extração de todos os arquivos históricos.
+
+### 10.2. Atualização seletiva
+
+A rotina de atualização substitui os registros associados ao arquivo mensal correspondente ao período processado.
+
+Os registros dos demais períodos são preservados.
+
+O processo não realiza apenas a inclusão de novos registros ao final da base.
+
+A estratégia adotada consiste na substituição dos registros do período de origem, permitindo incorporar:
+
+- Novos lançamentos.
+- Correções de registros existentes.
+- Alterações realizadas nas planilhas mensais.
+- Exclusões realizadas na origem.
+- Complementação de informações.
+
+Essa abordagem reduz o risco de acumulação de registros duplicados decorrentes de atualizações sucessivas.
+
+### 10.3. Diferença em relação à atualização incremental
+
+A solução utiliza uma estratégia de atualização seletiva na camada de origem.
+
+Embora apenas os arquivos dos períodos selecionados sejam extraídos novamente, a base consolidada é reconstruída em memória e reescrita durante a atualização.
+
+Portanto, a implementação não equivale à atualização incremental nativa do Power BI nem à atualização física exclusiva das linhas alteradas.
+
+O principal benefício está na redução da quantidade de arquivos de origem que precisam ser acessados a cada execução.
+
+## 11. Controle de transição mensal
+
+### 11.1. Período de transição
+
+Durante os primeiros cinco dias de cada mês, a rotina considera também o mês anterior.
+
+Essa estratégia foi desenvolvida para incorporar possíveis alterações realizadas após o encerramento do período.
+
+| Dia da execução | Períodos processados |
+|---|---|
+| 1 a 5 | Mês anterior e mês vigente. |
+| A partir do dia 6 | Somente o mês vigente. |
+
+Exemplo ilustrativo:
+
+| Data de execução | Períodos atualizados |
+|---|---|
+| 02/12/2026 | Novembro e dezembro de 2026. |
+| 05/12/2026 | Novembro e dezembro de 2026. |
+| 06/12/2026 | Dezembro de 2026. |
+| 15/12/2026 | Dezembro de 2026. |
+
+Quando dois períodos são selecionados, o mês anterior é processado antes do mês vigente.
+
+### 11.2. Transição anual
+
+A lógica considera também a passagem de dezembro para janeiro.
+
+Quando a execução ocorre durante os primeiros cinco dias de janeiro, a rotina identifica dezembro do ano anterior como período complementar.
+
+Exemplo:
+
+| Data de execução | Períodos atualizados |
+|---|---|
+| 03/01/2027 | Dezembro de 2026 e janeiro de 2027. |
+| 06/01/2027 | Janeiro de 2027. |
+
+Essa implementação permite que a rotina continue identificando os períodos corretamente durante a mudança do ano de referência.
+
+## 12. Atualização manual de períodos específicos
+
+### 12.1. Função atualizarMesEspecifico()
+
+Foi desenvolvida uma função complementar para permitir a atualização manual de meses específicos.
+
+A rotina utiliza dois parâmetros:
+
+```javascript
+const MES = 11;
+const ANO = 2026;
+```
+
+Os valores podem ser alterados conforme o período que necessita de reprocessamento.
+
+A função utiliza a mesma estrutura de execução, validação e monitoramento da atualização automatizada.
+
+### 12.2. Aplicações
+
+A atualização manual pode ser utilizada em situações como:
+
+- Correções realizadas em períodos históricos.
+- Inclusão de registros retroativos.
+- Reprocessamento após identificação de inconsistências.
+- Correção de falhas nas planilhas de origem.
+- Atualização de períodos fora da janela de transição mensal.
+- Recuperação de uma atualização que apresentou erro.
+
+A utilização da rotina permite evitar a necessidade de realizar uma nova consolidação histórica completa.
+
+## 13. Normalização textual
+
+### 13.1. Função normalizarTextoRA()
+
+Foi desenvolvida uma função específica para normalização dos textos utilizados na identificação dos arquivos.
+
+A função contempla:
+
+- Conversão dos valores para texto.
+- Normalização Unicode.
+- Remoção de acentos.
+- Remoção de espaços excedentes.
+- Padronização de espaços internos.
+- Conversão para letras maiúsculas.
+
+Exemplo ilustrativo:
+
+| Texto original | Texto normalizado |
+|---|---|
+| Março Qualidade 2026 | MARCO QUALIDADE 2026 |
+| março qualidade 2026 | MARCO QUALIDADE 2026 |
+| MARÇO  QUALIDADE 2026 | MARCO QUALIDADE 2026 |
+
+A remoção dos prefixos numéricos existentes nos nomes dos arquivos é realizada separadamente durante a identificação dos períodos.
+
+Essa estratégia reduz a dependência de correspondências textuais sensíveis a acentos, capitalização e espaços.
+
+## 14. Localização dos arquivos mensais
+
+### 14.1. Função localizarArquivoRA()
+
+A função `localizarArquivoRA()` é responsável por localizar o arquivo correspondente ao mês e ao ano informados.
+
+O nome esperado é construído dinamicamente a partir dos parâmetros do período.
+
+A rotina percorre os arquivos disponíveis na pasta de origem e compara os nomes normalizados.
+
+### 14.2. Reconhecimento de atalhos
+
+A implementação considera a possibilidade de os arquivos estarem representados por atalhos no Google Drive.
+
+Quando um atalho é identificado, a rotina obtém:
+
+- Identificador do arquivo de destino.
+- Tipo do arquivo de destino.
+
+A utilização dessas informações permite acessar o documento original.
+
+### 14.3. Validação dos arquivos
+
+A rotina considera somente arquivos compatíveis com Google Planilhas.
+
+Também foram implementadas validações para as seguintes situações:
+
+- Nenhum arquivo correspondente encontrado.
+- Mais de um arquivo distinto correspondente ao mesmo período.
+- Arquivo incompatível com o formato esperado.
+
+Foi utilizada a estrutura `Map` do JavaScript para armazenar os identificadores dos arquivos encontrados.
+
+Essa implementação permite diferenciar arquivos distintos de múltiplos atalhos direcionados ao mesmo documento.
+
+Caso a identificação do arquivo seja ambígua, a rotina interrompe a atualização do período.
+
+## 15. Processamento dos registros mensais
+
+### 15.1. Função atualizarPeriodoRA()
+
+A função `atualizarPeriodoRA()` concentra a lógica de processamento e substituição dos registros de um determinado período.
+
+O processo contempla:
+
+1. Validação do mês informado.
+2. Localização do arquivo correspondente.
+3. Acesso à planilha de origem.
+4. Validação da existência da aba esperada.
+5. Identificação da quantidade de linhas.
+6. Extração do intervalo de dados.
+7. Padronização dos cabeçalhos.
+8. Identificação da última linha com data válida.
+9. Preparação dos registros.
+10. Inclusão da identificação do arquivo de origem.
+11. Leitura da base consolidada.
+12. Validação da compatibilidade dos cabeçalhos.
+13. Identificação dos registros pertencentes ao período.
+14. Preservação dos registros dos demais períodos.
+15. Reconstrução da base consolidada.
+16. Escrita dos registros.
+17. Limpeza de eventuais linhas excedentes.
+18. Retorno da quantidade de registros importados.
+
+### 15.2. Validação do período
+
+A função verifica se o mês informado corresponde a um número inteiro entre 1 e 12.
+
+Valores incompatíveis interrompem a execução do período.
+
+### 15.3. Validação dos registros
+
+A rotina verifica a existência de registros e identifica a última linha que contém uma data válida.
+
+Caso nenhuma data válida seja encontrada, a atualização do período é interrompida antes da substituição da base consolidada.
+
+As linhas totalmente vazias são desconsideradas durante a preparação dos registros.
+
+Linhas parcialmente preenchidas e inconsistências de conteúdo são tratadas posteriormente no Power Query.
+
+### 15.4. Validação estrutural
+
+Os cabeçalhos extraídos são comparados com os cabeçalhos existentes na base consolidada.
+
+Caso sejam identificadas incompatibilidades, a rotina interrompe o processamento antes da escrita dos registros.
+
+Essa implementação reduz o risco de consolidação de informações em colunas incompatíveis.
+
+### 15.5. Preservação histórica
+
+A identificação dos registros pertencentes ao período é realizada utilizando a coluna `ARQUIVO_ORIGEM`.
+
+Os registros dos demais arquivos mensais são mantidos na estrutura consolidada.
+
+Após a separação dos registros históricos, são incorporadas as informações atualizadas do período processado.
+
+Essa estratégia permite preservar o histórico sem realizar uma nova leitura de todos os arquivos de origem.
+
+### 15.6. Escrita dos registros
+
+A nova estrutura consolidada é escrita antes da limpeza de eventuais linhas excedentes.
+
+Caso a nova base possua menos registros que a estrutura anterior, as linhas excedentes são limpas após a escrita.
+
+A função utiliza `SpreadsheetApp.flush()` para aplicar as alterações pendentes antes da conclusão do processamento.
+
+Essa abordagem reduz a necessidade de limpar integralmente a base antes da atualização seletiva.
+
+Entretanto, não constitui um mecanismo transacional completo de recuperação em caso de falha durante a escrita.
+
+## 16. Controle de concorrência
+
+### 16.1. Função executarAtualizacaoRA()
+
+A função `executarAtualizacaoRA()` é responsável pelo gerenciamento da execução das rotinas de atualização.
+
+Foi utilizado o serviço `LockService` do Google Apps Script para controlar a concorrência entre execuções que utilizam essa função.
+
+A implementação utiliza um bloqueio de script:
+
+```javascript
+const lock = LockService.getScriptLock();
+```
+
+A rotina tenta obter o bloqueio durante o intervalo configurado:
+
+```javascript
+lock.tryLock(1000)
+```
+
+Caso outra execução esteja em andamento e o bloqueio não seja obtido, a nova tentativa é encerrada.
+
+### 16.2. Finalidade do controle
+
+O controle de concorrência busca reduzir situações como:
+
+- Execuções simultâneas da rotina de atualização.
+- Sobrescrita concorrente da base consolidada.
+- Processamento simultâneo dos mesmos períodos.
+- Inconsistências decorrentes de alterações concorrentes.
+
+### 16.3. Liberação do bloqueio
+
+A liberação do bloqueio é realizada em uma estrutura `finally`.
+
+Essa implementação permite executar a liberação mesmo quando ocorre uma exceção durante o processamento.
+
+O controle de concorrência contempla as rotinas que utilizam `executarAtualizacaoRA()`.
+
+A função de consolidação histórica possui uma estrutura independente e não utiliza o mesmo bloqueio no código atual.
+
+## 17. Tratamento de exceções
+
+O tratamento de exceções foi implementado utilizando estruturas `try`, `catch` e `finally`.
+
+Cada período selecionado é processado individualmente.
+
+Caso ocorra uma falha durante a atualização de um período, a rotina registra o erro e permite a tentativa de processamento dos demais períodos selecionados.
+
+Ao final, caso existam falhas registradas, a função apresenta uma exceção contendo as mensagens acumuladas.
+
+Essa abordagem permite identificar execuções com falhas sem necessariamente interromper todos os períodos na primeira ocorrência de erro.
+
+### 17.1. Situações monitoradas
+
+| Situação | Comportamento |
+|---|---|
+| Mês inválido | Interrupção do processamento do período. |
+| Arquivo não encontrado | Registro de erro. |
+| Múltiplos arquivos correspondentes | Registro de erro. |
+| Aba de origem inexistente | Registro de erro. |
+| Planilha sem registros | Interrupção antes da substituição da base. |
+| Ausência de data válida | Interrupção antes da substituição da base. |
+| Cabeçalhos incompatíveis | Interrupção antes da escrita. |
+| Aba de destino inexistente | Registro de erro. |
+| Falha durante o processamento | Registro da mensagem da exceção. |
+| Outra atualização em andamento | Encerramento da tentativa e mensagem no console. |
+
+As validações anteriores à escrita contribuem para preservar a base existente diante de inconsistências identificadas.
+
+## 18. Monitoramento e observabilidade
+
+### 18.1. Função registrarLogRA()
+
+Foi desenvolvida uma estrutura de registro das execuções da automação.
+
+A função `registrarLogRA()` é responsável por armazenar as informações relacionadas ao resultado do processamento de cada período.
+
+Caso a aba de monitoramento não exista, a rotina realiza sua criação automaticamente.
+
+Os cabeçalhos são inseridos quando a aba está vazia.
+
+Os registros são acrescentados ao histórico existente utilizando `appendRow()`.
+
+### 18.2. Estrutura do log
+
+| Campo | Tipo de informação | Finalidade |
+|---|---|---|
+| DATA_HORA | Data e horário | Identificação temporal do registro da execução. |
+| MES | Texto | Identificação do mês processado. |
+| ANO | Numérico | Identificação do ano de referência. |
+| STATUS | Texto | Identificação de sucesso ou erro. |
+| REGISTROS_IMPORTADOS | Numérico | Quantidade de linhas importadas. |
+| TEMPO_SEGUNDOS | Numérico | Duração do processamento em segundos. |
+| MENSAGEM | Texto | Des
