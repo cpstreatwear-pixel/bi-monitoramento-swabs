@@ -1,0 +1,845 @@
+
+/**
+ * BI - Gestão da Qualidade Industrial
+ * Consolidação e monitoramento de registros de R.A.s
+ *
+ * Autoria: Anne Caroline Marquez Bragante
+ *
+ * Tecnologias:
+ * Google Apps Script, JavaScript,
+ * Google Drive, Google Planilhas e Power BI.
+ *
+ * Versão demonstrativa para portfólio.
+ * Identificadores corporativos anonimizados.
+ */
+
+
+// ==================================================
+// CONSOLIDAÇÃO HISTÓRICA
+// ==================================================
+
+function consolidarRAs() {
+
+  const ID_PASTA = 'ID_DA_PASTA_GOOGLE_DRIVE';
+  const ABA_ORIGEM = "QUALIDADE";
+  const ABA_DESTINO = "DADOS_RA";
+  const LINHA_CABECALHO = 5;
+  const COLUNA_INICIAL = 2;
+
+  const pasta = DriveApp.getFolderById(ID_PASTA);
+  const arquivos = pasta.getFiles();
+  const planilhaDestino = SpreadsheetApp.getActiveSpreadsheet();
+
+  let destino = planilhaDestino.getSheetByName(ABA_DESTINO);
+
+  if (!destino) {
+    destino = planilhaDestino.insertSheet(ABA_DESTINO);
+  }
+
+  let consolidado = [];
+  let cabecalho = null;
+  let totalArquivos = 0;
+
+  const processados = new Set();
+
+  while (arquivos.hasNext()) {
+
+    const arquivo = arquivos.next();
+
+    let id = arquivo.getId();
+    let tipo = arquivo.getMimeType();
+
+    // Identificar atalhos do Google Drive
+
+    if (tipo === "application/vnd.google-apps.shortcut") {
+
+      id = arquivo.getTargetId();
+      tipo = arquivo.getTargetMimeType();
+
+    }
+
+    // Ignorar arquivos que não sejam Google Planilhas
+
+    if (tipo !== MimeType.GOOGLE_SHEETS) {
+
+      Logger.log("Arquivo ignorado: " + arquivo.getName());
+      continue;
+
+    }
+
+    // Evitar duplicidade e ignorar a própria base
+
+    if (processados.has(id) || id === planilhaDestino.getId()) {
+      continue;
+    }
+
+    const origem = SpreadsheetApp.openById(id);
+    const aba = origem.getSheetByName(ABA_ORIGEM);
+
+    if (!aba) {
+
+      throw new Error(
+        "Aba QUALIDADE não encontrada: " + arquivo.getName()
+      );
+
+    }
+
+    const datas = aba.getRange(
+      6,
+      3,
+      aba.getLastRow() - 5,
+      1
+    ).getValues();
+
+    let ultimaLinha = 5;
+
+    for (let i = datas.length - 1; i >= 0; i--) {
+
+      if (datas[i][0] instanceof Date) {
+
+        ultimaLinha = i + 6;
+        break;
+
+      }
+
+    }
+
+    const ultimaColuna = aba.getLastColumn();
+
+    console.log("Arquivo: " + arquivo.getName());
+    console.log("Última linha válida: " + ultimaLinha);
+    console.log("Última coluna: " + ultimaColuna);
+
+    if (ultimaLinha === 5) {
+
+      console.log("Nenhum registro válido encontrado.");
+      continue;
+
+    }
+
+    if (ultimaLinha < LINHA_CABECALHO) continue;
+
+    const dados = aba.getRange(
+      LINHA_CABECALHO,
+      COLUNA_INICIAL,
+      ultimaLinha - LINHA_CABECALHO + 1,
+      ultimaColuna - COLUNA_INICIAL + 1
+    ).getValues();
+
+    // Padronizar cabeçalhos
+
+    const cabecalhoAtual = dados[0].map(
+      (valor, i) => String(valor).trim()
+        .replace(/\s+/g, " ") || "COLUNA_" + (i + 2)
+    );
+
+    if (cabecalho === null) {
+
+      cabecalho = cabecalhoAtual;
+
+      consolidado.push([
+        ...cabecalho,
+        "ARQUIVO_ORIGEM"
+      ]);
+
+    }
+
+    // Validar compatibilidade estrutural
+
+    if (
+      JSON.stringify(cabecalhoAtual) !==
+      JSON.stringify(cabecalho)
+    ) {
+
+      throw new Error(
+        "Cabeçalhos diferentes: " + arquivo.getName()
+      );
+
+    }
+
+    // Consolidar registros
+
+    for (let i = 1; i < dados.length; i++) {
+
+      const linha = dados[i];
+
+      if (linha.some(valor => valor !== "" && valor !== null)) {
+
+        consolidado.push([
+          ...linha,
+          origem.getName()
+        ]);
+
+      }
+
+    }
+
+    processados.add(id);
+    totalArquivos++;
+
+    Logger.log("Processado: " + origem.getName());
+
+  }
+
+  if (totalArquivos === 0) {
+
+    throw new Error(
+      "Nenhuma planilha válida encontrada."
+    );
+
+  }
+
+  // Expandir a aba de destino, se necessário
+
+  if (destino.getMaxRows() < consolidado.length) {
+
+    destino.insertRowsAfter(
+      destino.getMaxRows(),
+      consolidado.length - destino.getMaxRows()
+    );
+
+  }
+
+  if (destino.getMaxColumns() < consolidado[0].length) {
+
+    destino.insertColumnsAfter(
+      destino.getMaxColumns(),
+      consolidado[0].length - destino.getMaxColumns()
+    );
+
+  }
+
+  // Atualizar a base consolidada
+
+  destino.clearContents();
+
+  destino.getRange(
+    1,
+    1,
+    consolidado.length,
+    consolidado[0].length
+  ).setValues(consolidado);
+
+  Logger.log(
+    "Arquivos processados: " + totalArquivos
+  );
+
+  Logger.log(
+    "Linhas consolidadas: " + (consolidado.length - 1)
+  );
+
+}
+
+
+// ==================================================
+// CONFIGURAÇÕES DA AUTOMAÇÃO
+// ==================================================
+
+const CONFIG_RA = {
+
+  PASTA: 'ID_DA_PASTA_GOOGLE_DRIVE',
+  DESTINO: "DADOS_RA",
+  ORIGEM: "QUALIDADE",
+  LOG: "LOG_ATUALIZACAO",
+  FUSO: "America/Sao_Paulo",
+  DIAS_TRANSICAO: 5
+
+};
+
+
+const MESES_RA = [
+
+  "JANEIRO",
+  "FEVEREIRO",
+  "MARÇO",
+  "ABRIL",
+  "MAIO",
+  "JUNHO",
+  "JULHO",
+  "AGOSTO",
+  "SETEMBRO",
+  "OUTUBRO",
+  "NOVEMBRO",
+  "DEZEMBRO"
+
+];
+
+
+// ==================================================
+// ATUALIZAÇÃO AUTOMÁTICA
+// ==================================================
+
+function atualizarMesAtual() {
+
+  const hoje = new Date();
+
+  const ano = Number(
+    Utilities.formatDate(
+      hoje,
+      CONFIG_RA.FUSO,
+      "yyyy"
+    )
+  );
+
+  const mes = Number(
+    Utilities.formatDate(
+      hoje,
+      CONFIG_RA.FUSO,
+      "MM"
+    )
+  );
+
+  const dia = Number(
+    Utilities.formatDate(
+      hoje,
+      CONFIG_RA.FUSO,
+      "dd"
+    )
+  );
+
+  const periodos = [
+    { mes: mes, ano: ano }
+  ];
+
+  // Nos primeiros cinco dias,
+  // atualiza também o mês anterior.
+
+  if (dia <= CONFIG_RA.DIAS_TRANSICAO) {
+
+    periodos.unshift({
+
+      mes: mes === 1 ? 12 : mes - 1,
+      ano: mes === 1 ? ano - 1 : ano
+
+    });
+
+  }
+
+  executarAtualizacaoRA(periodos);
+
+}
+
+
+// ==================================================
+// ATUALIZAÇÃO MANUAL DE UM MÊS
+// ==================================================
+
+function atualizarMesEspecifico() {
+
+  // Alterar os valores conforme o período desejado.
+
+  const MES = 11;
+  const ANO = 2026;
+
+  executarAtualizacaoRA([
+
+    { mes: MES, ano: ANO }
+
+  ]);
+
+}
+
+
+// ==================================================
+// CONTROLE DA EXECUÇÃO E CONCORRÊNCIA
+// ==================================================
+
+function executarAtualizacaoRA(periodos) {
+
+  const lock = LockService.getScriptLock();
+
+  if (!lock.tryLock(1000)) {
+
+    console.log(
+      "Outra atualização está em andamento."
+    );
+
+    return;
+
+  }
+
+  const falhas = [];
+
+  try {
+
+    for (const periodo of periodos) {
+
+      const inicio = new Date();
+
+      try {
+
+        const total = atualizarPeriodoRA(
+          periodo.mes,
+          periodo.ano
+        );
+
+        registrarLogRA(
+
+          periodo.mes,
+          periodo.ano,
+          "SUCESSO",
+          total,
+          inicio,
+          "Atualização concluída."
+
+        );
+
+      } catch (erro) {
+
+        registrarLogRA(
+
+          periodo.mes,
+          periodo.ano,
+          "ERRO",
+          0,
+          inicio,
+          erro.message
+
+        );
+
+        falhas.push(erro.message);
+
+      }
+
+    }
+
+    if (falhas.length > 0) {
+
+      throw new Error(
+        falhas.join(" | ")
+      );
+
+    }
+
+  } finally {
+
+    lock.releaseLock();
+
+  }
+
+}
+
+
+// ==================================================
+// NORMALIZAÇÃO DE TEXTOS
+// ==================================================
+
+function normalizarTextoRA(valor) {
+
+  return String(valor)
+
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toUpperCase();
+
+}
+
+
+// ==================================================
+// IDENTIFICAÇÃO DO ARQUIVO MENSAL
+// ==================================================
+
+function localizarArquivoRA(mes, ano) {
+
+  const pasta = DriveApp.getFolderById(
+    CONFIG_RA.PASTA
+  );
+
+  const arquivos = pasta.getFiles();
+
+  const nomeEsperado = normalizarTextoRA(
+
+    MESES_RA[mes - 1] + " QUALIDADE " + ano
+
+  );
+
+  const encontrados = new Map();
+
+  while (arquivos.hasNext()) {
+
+    const arquivo = arquivos.next();
+
+    const nome = normalizarTextoRA(
+      arquivo.getName()
+    ).replace(/^\d{1,2}\s*\.\s*/, "");
+
+    if (nome !== nomeEsperado) continue;
+
+    let id = arquivo.getId();
+    let tipo = arquivo.getMimeType();
+
+    // Resolver atalhos do Google Drive
+
+    if (tipo === "application/vnd.google-apps.shortcut") {
+
+      id = arquivo.getTargetId();
+      tipo = arquivo.getTargetMimeType();
+
+    }
+
+    if (tipo !== MimeType.GOOGLE_SHEETS) continue;
+
+    encontrados.set(
+      id,
+      arquivo.getName()
+    );
+
+  }
+
+  // Validar existência do arquivo
+
+  if (encontrados.size === 0) {
+
+    throw new Error(
+
+      "Arquivo não encontrado: " + nomeEsperado
+
+    );
+
+  }
+
+  // Validar duplicidade de arquivos distintos
+
+  if (encontrados.size > 1) {
+
+    throw new Error(
+
+      "Mais de uma planilha encontrada: " + nomeEsperado
+
+    );
+
+  }
+
+  return [...encontrados.keys()][0];
+
+}
+
+
+// ==================================================
+// ATUALIZAÇÃO DOS REGISTROS POR PERÍODO
+// ==================================================
+
+function atualizarPeriodoRA(mes, ano) {
+
+  // Validar mês informado
+
+  if (
+    !Number.isInteger(mes) ||
+    mes < 1 ||
+    mes > 12
+  ) {
+
+    throw new Error("Mês inválido.");
+
+  }
+
+  const id = localizarArquivoRA(mes, ano);
+
+  const origem = SpreadsheetApp.openById(id);
+
+  const aba = origem.getSheetByName(
+    CONFIG_RA.ORIGEM
+  );
+
+  if (!aba) {
+
+    throw new Error(
+      "Aba QUALIDADE não encontrada."
+    );
+
+  }
+
+  const ultimaLinha = aba.getLastRow();
+
+  if (ultimaLinha < 6) {
+
+    throw new Error(
+      "Planilha sem registros. Base preservada."
+    );
+
+  }
+
+  // Leitura das colunas B até T
+
+  const dados = aba.getRange(
+
+    5,
+    2,
+    ultimaLinha - 4,
+    19
+
+  ).getValues();
+
+  // Padronização dos cabeçalhos
+
+  const cabecalho = dados[0].map((valor, i) =>
+
+    String(valor).trim().replace(/\s+/g, " ")
+    || "COLUNA_" + (i + 2)
+
+  );
+
+  cabecalho.push("ARQUIVO_ORIGEM");
+
+  // Identificação da última linha com data válida
+
+  let ultimaValida = 0;
+
+  for (let i = dados.length - 1; i >= 1; i--) {
+
+    if (dados[i][1] instanceof Date) {
+
+      ultimaValida = i;
+      break;
+
+    }
+
+  }
+
+  if (ultimaValida === 0) {
+
+    throw new Error(
+
+      "Nenhuma data válida encontrada. Base preservada."
+
+    );
+
+  }
+
+  // Preparação dos novos registros
+
+  const novosRegistros = [];
+
+  for (let i = 1; i <= ultimaValida; i++) {
+
+    const linha = dados[i];
+
+    if (linha.some(v => v !== "" && v !== null)) {
+
+      novosRegistros.push([
+
+        ...linha,
+        origem.getName()
+
+      ]);
+
+    }
+
+  }
+
+  // Acesso à base consolidada
+
+  const planilha = SpreadsheetApp.getActiveSpreadsheet();
+
+  const destino = planilha.getSheetByName(
+    CONFIG_RA.DESTINO
+  );
+
+  if (!destino) {
+
+    throw new Error(
+      "Aba DADOS_RA não encontrada."
+    );
+
+  }
+
+  const base = destino.getDataRange().getValues();
+
+  const cabecalhoDestino = base[0].map(v =>
+
+    String(v).trim().replace(/\s+/g, " ")
+
+  );
+
+  // Validação da estrutura da base
+
+  if (
+
+    JSON.stringify(cabecalhoDestino) !==
+    JSON.stringify(cabecalho)
+
+  ) {
+
+    throw new Error(
+
+      "Cabeçalhos incompatíveis. Base preservada."
+
+    );
+
+  }
+
+  // Identificação da coluna de rastreabilidade
+
+  const indiceOrigem = cabecalhoDestino.indexOf(
+
+    "ARQUIVO_ORIGEM"
+
+  );
+
+  const periodo = normalizarTextoRA(
+
+    MESES_RA[mes - 1] + " QUALIDADE " + ano
+
+  );
+
+  // Preservar os registros dos demais meses
+
+  const historico = base.slice(1).filter(linha => {
+
+    const nome = normalizarTextoRA(
+
+      linha[indiceOrigem]
+
+    ).replace(/^\d{1,2}\s*\.\s*/, "");
+
+    return nome !== periodo;
+
+  });
+
+  // Reconstrução da base consolidada
+
+  const consolidado = [
+
+    cabecalhoDestino,
+    ...historico,
+    ...novosRegistros
+
+  ];
+
+  const linhasAnteriores = destino.getLastRow();
+
+  // Expandir a aba de destino, se necessário
+
+  if (destino.getMaxRows() < consolidado.length) {
+
+    destino.insertRowsAfter(
+
+      destino.getMaxRows(),
+      consolidado.length - destino.getMaxRows()
+
+    );
+
+  }
+
+  // Escrever a nova base antes de limpar
+  // eventuais linhas excedentes
+
+  destino.getRange(
+
+    1,
+    1,
+    consolidado.length,
+    cabecalhoDestino.length
+
+  ).setValues(consolidado);
+
+  // Limpeza dos registros excedentes
+
+  if (linhasAnteriores > consolidado.length) {
+
+    destino.getRange(
+
+      consolidado.length + 1,
+      1,
+      linhasAnteriores - consolidado.length,
+      cabecalhoDestino.length
+
+    ).clearContent();
+
+  }
+
+  SpreadsheetApp.flush();
+
+  console.log(
+
+    periodo + ": " +
+    novosRegistros.length +
+    " registros importados."
+
+  );
+
+  return novosRegistros.length;
+
+}
+
+
+// ==================================================
+// REGISTRO E MONITORAMENTO DAS ATUALIZAÇÕES
+// ==================================================
+
+function registrarLogRA(
+
+  mes,
+  ano,
+  status,
+  registros,
+  inicio,
+  mensagem
+
+) {
+
+  const planilha = SpreadsheetApp.getActiveSpreadsheet();
+
+  let log = planilha.getSheetByName(
+    CONFIG_RA.LOG
+  );
+
+  // Criar aba de monitoramento, se necessário
+
+  if (!log) {
+
+    log = planilha.insertSheet(
+      CONFIG_RA.LOG
+    );
+
+  }
+
+  // Inicializar cabeçalhos do log
+
+  if (log.getLastRow() === 0) {
+
+    log.appendRow([
+
+      "DATA_HORA",
+      "MES",
+      "ANO",
+      "STATUS",
+      "REGISTROS_IMPORTADOS",
+      "TEMPO_SEGUNDOS",
+      "MENSAGEM"
+
+    ]);
+
+  }
+
+  // Calcular duração do processamento
+
+  const duracao = Math.round(
+
+    (new Date().getTime() - inicio.getTime()) / 1000
+
+  );
+
+  // Registrar resultado da execução
+
+  log.appendRow([
+
+    new Date(),
+    MESES_RA[mes - 1],
+    ano,
+    status,
+    registros,
+    duracao,
+    mensagem
+
+  ]);
+
+  console.log(
+
+    status + " | " + mensagem
+
+  );
+
+}
